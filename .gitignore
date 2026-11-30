@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+mobile-app/node_modules/
+
+# Build output
+out/
+dist/
+mobile-app/www/
+mobile-app/ios/
+mobile-app/android/
+*.tsbuildinfo
+
+# Personal data — never commit
+data-rescue/
+*.backup.json
+config.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+.env
+.env.*

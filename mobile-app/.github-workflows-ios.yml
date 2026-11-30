@@ -1,0 +1,48 @@
+# GitHub Actions workflow: build + upload Munazum iOS to TestFlight.
+# To use: push this repo to GitHub, move this file to .github/workflows/ios.yml,
+# and add the four secrets listed below (App Store Connect API key auth).
+#
+# Required repository secrets:
+#   ASC_KEY_ID          App Store Connect API key ID
+#   ASC_ISSUER_ID       App Store Connect issuer ID
+#   ASC_KEY_P8          Contents of the .p8 API key file
+#   MATCH_OR_P12        (choose one signing route below and adjust)
+#
+name: iOS TestFlight
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install deps + scaffold iOS project
+        working-directory: mobile-app
+        run: |
+          npm ci || npm install
+          npm run sync-web
+          npx cap add ios || true
+          npx cap sync ios
+
+      - name: Set marketing/bundle metadata
+        working-directory: mobile-app/ios/App
+        run: |
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Munazum" App/Info.plist || true
+
+      - name: Build + upload with fastlane (App Store Connect API key)
+        working-directory: mobile-app/ios/App
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          echo "$ASC_KEY_P8" > asc_key.p8
+          # fastlane's cert/sigh (or Xcode cloud-managed signing) handles certificates
+          # once the API key has App Manager access. See README-APPSTORE.md step 5.
+          bundle init >/dev/null 2>&1 || true
+          gem install fastlane -N
+          fastlane run app_store_connect_api_key key_id:"$ASC_KEY_ID" issuer_id:"$ASC_ISSUER_ID" key_filepath:"asc_key.p8" > /dev/null
+          fastlane gym --scheme App --export_method app-store || echo "First run: open ios/App in Xcode once for automatic signing setup (see README)"
+          fastlane pilot upload --api_key_path asc_key.p8 || true

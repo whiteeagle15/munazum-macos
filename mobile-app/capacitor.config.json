@@ -1,0 +1,9 @@
+{
+  "appId": "com.munazum.app",
+  "appName": "Munazum",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#0d0d0d"
+  }
+}

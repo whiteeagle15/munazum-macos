@@ -1,0 +1,28 @@
+{
+  "appId": "com.munazum.app",
+  "productName": "Munazum",
+  "directories": {
+    "buildResources": "resources"
+  },
+  "files": [
+    "out/**/*"
+  ],
+  "extraResources": [
+    { "from": "resources/icon.ico", "to": "icon.ico" },
+    { "from": "resources/icon.png", "to": "icon.png" },
+    { "from": "resources/mobile.html", "to": "mobile.html" }
+  ],
+  "win": {
+    "target": ["nsis", "dir"],
+    "icon": "resources/icon.ico",
+    "artifactName": "${productName}-Setup-${version}.${ext}"
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "installerIcon": "resources/icon.ico",
+    "uninstallerIcon": "resources/icon.ico"
+  }
+}
