@@ -2,11 +2,12 @@
   <img src="resources/icon.png" width="96" alt="Munazum icon" />
 </p>
 
-<h1 align="center">Munazum</h1>
+<h1 align="center">Munazum for macOS</h1>
 <p align="center"><em>Organize everything.</em></p>
 
 <p align="center">
-  A desktop task manager for Windows and macOS with a freeform task board, a calendar, a notebook, and a phone companion that syncs over your Wi-Fi.
+  A macOS desktop task manager (Apple Silicon &amp; Intel) with a freeform task board, a calendar, a notebook, and a phone companion that syncs over your Wi-Fi.<br />
+  macOS port forked from <a href="https://github.com/Coldfrogs/munazum">Coldfrogs/munazum</a>.
 </p>
 
 ---
@@ -18,7 +19,7 @@
 - **Drag tasks** between groups or reorder them within a group.
 - **Group right-click menu.** Rename, pick a color, duplicate, collapse, or delete.
 - **Sticky notes.** Pin notes to the board, drag, resize and recolor them. Deleting one crumples it into a paper ball.
-- **Zoom** with Ctrl + mouse wheel (`Cmd` + scroll or trackpad pinch on macOS) or the on-screen control.
+- **Zoom** with trackpad pinch, `⌘` + scroll, or the on-screen control.
 - **Overdue glow.** Overdue tasks get a soft red outline.
 - **Paper-crumple animation** when a whole group is done.
 
@@ -26,7 +27,7 @@
 - **Natural-language quick add.** Type `Submit report fri 3pm !high every week` and it fills in the date, time, priority and repeat.
 - Due dates with optional **times**, plus **repeating tasks** (daily, weekly, monthly or yearly).
 - **Checklists.** Finished steps fold away.
-- Priorities, custom colors, notes, **reminders** (native desktop notifications, with snooze), and **future tasks** that stay hidden until their start date.
+- Priorities, custom colors, notes, **reminders** (macOS notifications, with snooze), and **future tasks** that stay hidden until their start date.
 - **Focus timer.** Start a 25-minute session on any task; the time you spend is logged.
 
 ### Calendar
@@ -41,10 +42,10 @@
 
 ### Everything else
 - **Weekly review.** A summary of what you finished, what slipped and what's coming up. It opens on its own every Sunday.
-- **Undo toasts** after deletes, plus full Ctrl+Z / Ctrl+Y undo and redo.
-- **Quick search** (Ctrl+K) across tasks and notes.
+- **Undo toasts** after deletes, plus full `⌘Z` / `⇧⌘Z` undo and redo.
+- **Quick search** (`⌘K`) across tasks and notes.
 - 8 built-in color themes and a custom theme builder.
-- Automatic rotating backups, minimize to tray, and launch at startup.
+- Automatic rotating backups, keep running in the menu bar when closed, and launch at login.
 
 ### Mobile companion
 The desktop app runs a small server on your local network. Scan the QR code in **Settings → Mobile app** to open Munazum on your phone. The phone version works offline and syncs tasks and notes back when it reconnects. Nothing leaves your network.
@@ -55,16 +56,15 @@ Scaffolding for an iOS App Store build (Capacitor) is in [`mobile-app/`](mobile-
 
 ## Keyboard shortcuts
 
-On macOS, use `Cmd` (`⌘`) instead of `Ctrl` (including `Cmd+Shift+Z` for redo and trackpad pinch / `Cmd` + scroll to zoom the board).
-
 | Shortcut | Action |
 | --- | --- |
-| `Ctrl+N` | New task |
-| `Ctrl+K` | Quick search |
-| `Ctrl+1` – `Ctrl+4` | Board · Calendar · Notebook · Settings |
-| `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
-| `Ctrl+S` | Save the current note |
-| `Ctrl` + mouse wheel | Zoom the board |
+| `⌘N` | New task |
+| `⌘K` | Quick search |
+| `⌘1` – `⌘4` | Board · Calendar · Notebook · Settings |
+| `⌘,` | Open Settings |
+| `⌘Z` / `⇧⌘Z` | Undo / redo |
+| `⌘S` | Save the current note |
+| Trackpad pinch / `⌘` + scroll | Zoom the board |
 | `←` / `→` | Previous / next period on the calendar |
 
 ### Quick-add syntax
@@ -83,28 +83,25 @@ On macOS, use `Cmd` (`⌘`) instead of `Ctrl` (including `Cmd+Shift+Z` for redo 
 Requires [Node.js](https://nodejs.org/) 18 or newer.
 
 ```bash
-git clone https://github.com/whiteeagle15/munazum.git
-cd munazum
+git clone https://github.com/whiteeagle15/munazum-macos.git
+cd munazum-macos
 npm install
 npm run dev        # run in development with hot reload
 ```
 
-To build installers:
+To build macOS `.app`, `.dmg`, and `.zip` packages (`arm64` + `x64`):
 
 ```bash
-npm run dist:mac   # writes macOS .dmg / .zip in dist/ (arm64 + x64)
-npm run dist:win   # writes Windows installer in dist/
+npm run dist:mac
 ```
 
-For an unsigned local macOS build:
+For an unsigned local macOS build (without an Apple Developer certificate):
 
 ```bash
 CSC_IDENTITY_AUTO_DISCOVERY=false npm run dist:mac
 ```
 
-Your data is stored locally in:
-- **Windows:** `%APPDATA%\munazum\config.json`, with backups in `%APPDATA%\munazum\backups`
-- **macOS:** `~/Library/Application Support/munazum/config.json`, with backups in `~/Library/Application Support/munazum/backups`
+Your data is stored locally in `~/Library/Application Support/munazum/config.json`, with backups in `~/Library/Application Support/munazum/backups`.
 
 ---
 
