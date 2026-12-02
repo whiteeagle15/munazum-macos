@@ -5,6 +5,7 @@ import { format } from 'date-fns'
 import QRCode from 'qrcode'
 import { useStore } from '../../store/useStore'
 import { DEFAULT_COLOR_SCHEMES } from '../../constants'
+import { isMac, modShortcut, REDO_SHORTCUT } from '../../platform'
 import type { ColorScheme } from '../../types'
 import { v4 as uuidv4 } from 'uuid'
 
@@ -230,8 +231,8 @@ export default function Settings() {
           <h2 className="settings-section-title">App</h2>
           <div className="settings-row">
             <div>
-              <span className="settings-label">Launch when Windows starts</span>
-              <p className="settings-hint">Starts hidden in the tray so reminders always work.</p>
+              <span className="settings-label">{isMac ? 'Launch when macOS starts' : 'Launch when Windows starts'}</span>
+              <p className="settings-hint">{isMac ? 'Starts hidden in the background so reminders always work.' : 'Starts hidden in the tray so reminders always work.'}</p>
             </div>
             <label className="toggle">
               <input type="checkbox" checked={startup} onChange={(e) => toggleStartup(e.target.checked)} />
@@ -240,8 +241,8 @@ export default function Settings() {
           </div>
           <div className="settings-row">
             <div>
-              <span className="settings-label">Keep running in tray when closed</span>
-              <p className="settings-hint">Closing the window hides it instead of quitting; reminders keep firing. Quit fully from the tray icon.</p>
+              <span className="settings-label">{isMac ? 'Keep running in menu bar when closed' : 'Keep running in tray when closed'}</span>
+              <p className="settings-hint">{isMac ? 'Closing the window hides it instead of quitting; reminders keep firing. Quit fully from the menu bar icon or ⌘Q.' : 'Closing the window hides it instead of quitting; reminders keep firing. Quit fully from the tray icon.'}</p>
             </div>
             <label className="toggle">
               <input type="checkbox" checked={settings.minimizeToTray !== false}
@@ -288,7 +289,11 @@ export default function Settings() {
           <div className="settings-row">
             <div>
               <span className="settings-label">Phone companion (syncs with this app)</span>
-              <p className="settings-hint">Your phone and this computer must be on the same Wi-Fi, and Munazum must be running (it stays in the tray). If the phone can't connect, allow Munazum through Windows Firewall when asked.</p>
+              <p className="settings-hint">
+                {isMac
+                  ? 'Your phone and this Mac must be on the same Wi-Fi, and Munazum must be running (it stays in the menu bar). If prompted, allow Local Network access so your phone can connect.'
+                  : "Your phone and this computer must be on the same Wi-Fi, and Munazum must be running (it stays in the tray). If the phone can't connect, allow Munazum through Windows Firewall when asked."}
+              </p>
             </div>
             <label className="toggle">
               <input type="checkbox" checked={settings.mobileEnabled !== false} onChange={(e) => toggleMobile(e.target.checked)} />
@@ -315,7 +320,7 @@ export default function Settings() {
           <h2 className="settings-section-title">About</h2>
           <p className="settings-about">Munazum v1.0.0 — Organize Everything.</p>
           <p className="settings-about muted">
-            <kbd>Ctrl+K</kbd> search &nbsp;·&nbsp; <kbd>Ctrl+N</kbd> new task &nbsp;·&nbsp; <kbd>Ctrl+1..4</kbd> switch views (Board, Calendar, Notebook, Settings) &nbsp;·&nbsp; <kbd>Ctrl+Z</kbd>/<kbd>Ctrl+Y</kbd> undo/redo &nbsp;·&nbsp; <kbd>Ctrl+S</kbd> save note &nbsp;·&nbsp; <kbd>←</kbd>/<kbd>→</kbd> move through calendar &nbsp;·&nbsp; <kbd>Esc</kbd> close panel
+            <kbd>{modShortcut('K')}</kbd> search &nbsp;·&nbsp; <kbd>{modShortcut('N')}</kbd> new task &nbsp;·&nbsp; <kbd>{modShortcut('1..4')}</kbd> switch views (Board, Calendar, Notebook, Settings) &nbsp;·&nbsp; <kbd>{modShortcut('Z')}</kbd>/<kbd>{REDO_SHORTCUT}</kbd> undo/redo &nbsp;·&nbsp; <kbd>{modShortcut('S')}</kbd> save note &nbsp;·&nbsp; <kbd>←</kbd>/<kbd>→</kbd> move through calendar &nbsp;·&nbsp; <kbd>Esc</kbd> close panel
           </p>
         </section>
       </div>

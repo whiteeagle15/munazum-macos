@@ -10,8 +10,29 @@
   "extraResources": [
     { "from": "resources/icon.ico", "to": "icon.ico" },
     { "from": "resources/icon.png", "to": "icon.png" },
+    { "from": "resources/trayTemplate.png", "to": "trayTemplate.png" },
+    { "from": "resources/trayTemplate@2x.png", "to": "trayTemplate@2x.png" },
     { "from": "resources/mobile.html", "to": "mobile.html" }
   ],
+  "mac": {
+    "icon": "resources/icon.icns",
+    "category": "public.app-category.productivity",
+    "hardenedRuntime": false,
+    "target": [
+      { "target": "dmg", "arch": ["arm64", "x64"] },
+      { "target": "zip", "arch": ["arm64", "x64"] }
+    ],
+    "extendInfo": {
+      "NSLocalNetworkUsageDescription": "Munazum runs a local server on your Wi-Fi so the mobile companion app can sync your tasks and notes."
+    }
+  },
+  "dmg": {
+    "title": "${productName} ${version}",
+    "contents": [
+      { "x": 130, "y": 220 },
+      { "x": 410, "y": 220, "type": "link", "path": "/Applications" }
+    ]
+  },
   "win": {
     "target": ["nsis", "dir"],
     "icon": "resources/icon.ico",

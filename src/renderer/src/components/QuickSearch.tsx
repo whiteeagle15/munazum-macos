@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useStore } from '../store/useStore'
 import { PRIORITY_COLORS } from '../constants'
+import { isModKey } from '../platform'
 
 type Result =
   | { kind: 'task'; id: string; title: string; sub: string; color: string; done: boolean }
@@ -19,7 +20,7 @@ export default function QuickSearch() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      if (isModKey(e) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setOpen(o => !o)
         setQuery('')

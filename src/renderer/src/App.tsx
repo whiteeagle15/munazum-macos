@@ -3,6 +3,7 @@ import { AnimatePresence } from 'framer-motion'
 import loadingVideo from './assets/loading.mp4'
 import { useStore } from './store/useStore'
 import { DEFAULT_COLOR_SCHEMES } from './constants'
+import { isMac, isModKey, isEditableTarget } from './platform'
 import Sidebar from './components/Layout/Sidebar'
 import TaskBoard from './components/TaskBoard/TaskBoard'
 import CalendarView from './components/Calendar/CalendarView'
@@ -23,9 +24,13 @@ export default function App() {
   useEffect(() => {
     loadFromDisk()
     initMobileBridge()
+    const unsubSettings = window.electronAPI?.onOpenSettings?.(() => setView('settings'))
     // Safety cap so a stalled video can never trap the app on the splash
     const cap = setTimeout(() => setSplashDone(true), 4500)
-    return () => clearTimeout(cap)
+    return () => {
+      clearTimeout(cap)
+      unsubSettings?.()
+    }
   }, [])
 
   useEffect(() => {
@@ -47,10 +52,20 @@ export default function App() {
   }, [settings.colorSchemeId, settings.customColorSchemes])
 
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
-    if (e.ctrlKey && e.key === 'z' && !e.shiftKey) { e.preventDefault(); undo() }
-    else if (e.ctrlKey && (e.key === 'y' || (e.shiftKey && e.key === 'z'))) { e.preventDefault(); redo() }
-    else if (e.ctrlKey && e.key.toLowerCase() === 'n') { e.preventDefault(); addTask(groups[0]?.id || null); if (useStore.getState().view !== 'board') setView('board') }
-    else if (e.ctrlKey && e.key >= '1' && e.key <= '4') {
+    const mod = isModKey(e)
+    const key = e.key.toLowerCase()
+    if (mod && key === 'z' && !e.shiftKey) {
+      if (isEditableTarget(e.target)) return
+      e.preventDefault()
+      undo()
+    }
+    else if (mod && (key === 'y' || (e.shiftKey && key === 'z'))) {
+      if (isEditableTarget(e.target)) return
+      e.preventDefault()
+      redo()
+    }
+    else if (mod && key === 'n') { e.preventDefault(); addTask(groups[0]?.id || null); if (useStore.getState().view !== 'board') setView('board') }
+    else if (mod && e.key >= '1' && e.key <= '4') {
       e.preventDefault()
       const views = ['board', 'calendar', 'notebook', 'settings'] as const
       setView(views[Number(e.key) - 1])
@@ -65,7 +80,7 @@ export default function App() {
 
   if (!isLoaded || !splashDone) {
     return (
-      <div className="loading-screen">
+      <div className={`loading-screen ${isMac ? 'is-mac' : ''}`}>
         <video
           className="loading-video"
           src={loadingVideo}
@@ -80,7 +95,7 @@ export default function App() {
   }
 
   return (
-    <div className="app">
+    <div className={`app ${isMac ? 'is-mac' : ''}`}>
       <Sidebar />
       <main className={`main-content ${view === 'notebook' ? 'notebook-mode' : ''}`}>
         {view === 'board' && <TaskBoard />}

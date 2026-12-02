@@ -1,4 +1,5 @@
-import { app, shell, BrowserWindow, ipcMain, Notification, Tray, Menu, dialog } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, Notification, Tray, Menu, dialog, nativeImage } from 'electron'
+import type { MenuItemConstructorOptions, NativeImage } from 'electron'
 import { join } from 'path'
 import { existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync, statSync, unlinkSync } from 'fs'
 import { createServer, Server, IncomingMessage, ServerResponse } from 'http'
@@ -8,6 +9,9 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import Store from 'electron-store'
 import schedule from 'node-schedule'
 
+const isMac = process.platform === 'darwin'
+const isWin = process.platform === 'win32'
+
 // Some GPUs (notably AMD / hybrid-GPU setups) paint the Electron window black
 // while the DOM renders fine — i.e. a compositing failure. Disabling hardware
 // acceleration is the reliable cross-machine fix for this productivity app.
@@ -15,6 +19,7 @@ app.disableHardwareAcceleration()
 
 const store = new Store()
 const scheduledJobs = new Map<string, schedule.Job>()
+const pendingReminders: { taskId: string; taskTitle: string }[] = []
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let isQuitting = false
@@ -25,19 +30,39 @@ if (!gotLock) {
   app.quit()
 } else {
   app.on('second-instance', () => {
-    if (mainWindow) { mainWindow.show(); mainWindow.focus() }
+    showWindow()
   })
 }
 
 app.on('before-quit', () => { isQuitting = true })
 
-// App icon: packaged → resources/icon.ico, dev → project resources folder
-function resolveIcon(): string | undefined {
+function resolveResource(filename: string): string | undefined {
   const candidates = [
-    join(process.resourcesPath || '', 'icon.ico'),
-    join(__dirname, '../../resources/icon.ico')
+    join(process.resourcesPath || '', filename),
+    join(__dirname, '../../resources', filename)
   ]
   return candidates.find(p => { try { return existsSync(p) } catch { return false } })
+}
+
+// App icon: Windows prefers .ico, macOS/Linux use .png
+function resolveIcon(): string | undefined {
+  if (isWin) return resolveResource('icon.ico') || resolveResource('icon.png')
+  return resolveResource('icon.png')
+}
+
+function resolveTrayIcon(): string | NativeImage | undefined {
+  if (!isMac) return resolveIcon()
+  const templatePath = resolveResource('trayTemplate.png')
+  if (templatePath) {
+    const img = nativeImage.createFromPath(templatePath)
+    img.setTemplateImage(true)
+    return img
+  }
+  const pngPath = resolveResource('icon.png')
+  if (!pngPath) return undefined
+  const img = nativeImage.createFromPath(pngPath).resize({ width: 16, height: 16 })
+  img.setTemplateImage(true)
+  return img
 }
 
 /* ─── Backups: rotating snapshots of appData in userData/backups ─── */
@@ -69,15 +94,91 @@ function writeBackup(manual = false): string | null {
   } catch { return null }
 }
 
-function createWindow(): BrowserWindow {
-  const startHidden = process.argv.includes('--hidden')
+function createApplicationMenu(): void {
+  if (!isMac) return
+  const template: MenuItemConstructorOptions[] = [
+    {
+      label: app.name,
+      submenu: [
+        { role: 'about' },
+        { type: 'separator' },
+        {
+          label: 'Settings…',
+          accelerator: 'CommandOrControl+,',
+          click: () => {
+            showWindow()
+            mainWindow?.webContents.send('app:openSettings')
+          }
+        },
+        { type: 'separator' },
+        { role: 'services' },
+        { type: 'separator' },
+        { role: 'hide' },
+        { role: 'hideOthers' },
+        { role: 'unhide' },
+        { type: 'separator' },
+        { role: 'quit' }
+      ]
+    },
+    {
+      label: 'File',
+      submenu: [{ role: 'close' }]
+    },
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { role: 'pasteAndMatchStyle' },
+        { role: 'delete' },
+        { role: 'selectAll' }
+      ]
+    },
+    {
+      label: 'View',
+      submenu: [
+        ...(is.dev
+          ? ([
+              { role: 'reload' },
+              { role: 'forceReload' },
+              { role: 'toggleDevTools' },
+              { type: 'separator' }
+            ] as MenuItemConstructorOptions[])
+          : []),
+        { role: 'togglefullscreen' }
+      ]
+    },
+    {
+      label: 'Window',
+      submenu: [
+        { role: 'minimize' },
+        { role: 'zoom' },
+        { type: 'separator' },
+        { role: 'front' }
+      ]
+    }
+  ]
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}
+
+function createWindow(forceShow = false): BrowserWindow {
+  const startHidden = !forceShow && (
+    process.argv.includes('--hidden') ||
+    (isMac && app.getLoginItemSettings().wasOpenedAsHidden)
+  )
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
     minWidth: 960,
     minHeight: 620,
     show: false,
-    autoHideMenuBar: true,
+    ...(isMac
+      ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 14 } }
+      : { autoHideMenuBar: true }),
     backgroundColor: '#101213', // matches the loading video's background
     title: 'Munazum',
     icon: resolveIcon(),
@@ -92,11 +193,22 @@ function createWindow(): BrowserWindow {
     if (!startHidden) { win.maximize(); win.show() }
   })
 
+  win.webContents.once('did-finish-load', () => {
+    while (pendingReminders.length > 0) {
+      const next = pendingReminders.shift()
+      if (next) win.webContents.send('reminder:fired', next)
+    }
+  })
+
   // Closing hides to tray (reminders keep working) unless the user turned it off
   win.on('close', (e) => {
     const data = store.get('appData') as { settings?: { minimizeToTray?: boolean } } | undefined
     const minimize = data?.settings?.minimizeToTray !== false
     if (!isQuitting && minimize) { e.preventDefault(); win.hide() }
+  })
+
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null
   })
 
   win.webContents.setWindowOpenHandler((details) => {
@@ -114,20 +226,29 @@ function createWindow(): BrowserWindow {
 }
 
 function createTray(): void {
-  const iconPath = resolveIcon()
-  if (!iconPath) return
-  tray = new Tray(iconPath)
+  const icon = resolveTrayIcon()
+  if (!icon) return
+  tray = new Tray(icon)
   tray.setToolTip('Munazum — Organize Everything')
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Open Munazum', click: () => { if (mainWindow) { mainWindow.show(); mainWindow.focus() } } },
+    { label: 'Open Munazum', click: showWindow },
     { type: 'separator' },
     { label: 'Quit', click: () => { isQuitting = true; app.quit() } }
   ]))
-  tray.on('click', () => { if (mainWindow) { mainWindow.show(); mainWindow.focus() } })
+  // On macOS, clicking a menu bar item with a contextMenu opens the menu natively
+  if (!isMac) {
+    tray.on('click', showWindow)
+  }
 }
 
 function showWindow(): void {
-  if (mainWindow) { mainWindow.show(); mainWindow.focus() }
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow(true)
+    return
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
 }
 
 function scheduleNotification(taskId: string, title: string, body: string, time: Date): void {
@@ -135,12 +256,35 @@ function scheduleNotification(taskId: string, title: string, body: string, time:
   if (time <= new Date()) return
   const job = schedule.scheduleJob(time, () => {
     if (Notification.isSupported()) {
-      const n = new Notification({ title, body, icon: resolveIcon() })
+      const opts: Electron.NotificationConstructorOptions = { title, body }
+      if (!isMac) {
+        const icon = resolveIcon()
+        if (icon) opts.icon = icon
+      } else {
+        opts.actions = [{ type: 'button', text: 'Snooze 10 min' }]
+      }
+      const n = new Notification(opts)
       n.on('click', showWindow)
+      if (isMac) {
+        n.on('action', (_event, index) => {
+          if (index === 0) {
+            const nextTime = new Date(Date.now() + 10 * 60000)
+            scheduleNotification(taskId, title, body, nextTime)
+            if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
+              mainWindow.webContents.send('reminder:snoozed', { taskId, time: nextTime.toISOString() })
+            }
+          }
+        })
+      }
       n.show()
     }
     // In-app toast with snooze options (shows now, or next time the window opens)
-    mainWindow?.webContents.send('reminder:fired', { taskId, taskTitle: body })
+    const payload = { taskId, taskTitle: body }
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
+      mainWindow.webContents.send('reminder:fired', payload)
+    } else if (!pendingReminders.some(r => r.taskId === taskId)) {
+      pendingReminders.push(payload)
+    }
   })
   if (job) scheduledJobs.set(taskId, job)
 }
@@ -177,23 +321,40 @@ let mobilePort = 0
 let mobileKey = ''
 
 function resolveMobileHtml(): string | null {
-  const candidates = [
-    join(process.resourcesPath || '', 'mobile.html'),
-    join(__dirname, '../../resources/mobile.html')
-  ]
-  const p = candidates.find(c => { try { return existsSync(c) } catch { return false } })
+  const p = resolveResource('mobile.html')
   try { return p ? readFileSync(p, 'utf-8') : null } catch { return null }
 }
 
+const VIRTUAL_IFACE_RE = /^(awdl|llw|utun|bridge|lo|gif|stf|anpi|ap|vnic|vmnet|docker|veth|br-|tun|tap)/i
+const WIN_VIRTUAL_IFACE_RE = /vEthernet|Loopback|VMware|VirtualBox|Hyper-V|WSL/i
+
+function interfacePriority(name: string): number {
+  if (name === 'en0') return 0
+  if (name === 'en1') return 1
+  if (/^en\d+$/i.test(name)) return 2
+  if (/wi-?fi|ethernet/i.test(name)) return 2
+  return 3
+}
+
 function lanIPs(): string[] {
-  const out: string[] = []
+  const preferred: { address: string; priority: number }[] = []
+  const fallback: string[] = []
   const ifs = networkInterfaces()
   for (const name of Object.keys(ifs)) {
+    const isVirtual = VIRTUAL_IFACE_RE.test(name) || WIN_VIRTUAL_IFACE_RE.test(name)
     for (const i of ifs[name] || []) {
-      if (i.family === 'IPv4' && !i.internal) out.push(i.address)
+      if (i.family !== 'IPv4' || i.internal) continue
+      if (i.address.startsWith('169.254.')) continue
+      if (!isVirtual) {
+        preferred.push({ address: i.address, priority: interfacePriority(name) })
+      } else {
+        fallback.push(i.address)
+      }
     }
   }
-  return out
+  preferred.sort((a, b) => a.priority - b.priority)
+  const out = preferred.map(p => p.address)
+  return Array.from(new Set(out.length > 0 ? out : fallback))
 }
 
 // Ask the live renderer for state / to apply an op; falls back to disk for reads.
@@ -256,7 +417,7 @@ async function handleMobileRequest(req: IncomingMessage, res: ServerResponse): P
     return
   }
   if (url.pathname === '/icon.png' && req.method === 'GET') {
-    const p = [join(process.resourcesPath || '', 'icon.png'), join(__dirname, '../../resources/icon.png')].find(c => existsSync(c))
+    const p = resolveResource('icon.png')
     if (!p) { res.writeHead(404); res.end(); return }
     res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' })
     res.end(readFileSync(p))
@@ -318,7 +479,7 @@ function ensureMobileKey(): void {
 /* ─── Section export (PDF via printToPDF, Word via HTML .doc) ─── */
 function exportHtml(title: string, html: string, font: string): string {
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
-    body { font-family: ${font || "'Segoe UI', sans-serif"}; color: #1a1a1a; background: #fff; padding: 48px; line-height: 1.7; font-size: 14px; }
+    body { font-family: ${font || "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"}; color: #1a1a1a; background: #fff; padding: 48px; line-height: 1.7; font-size: 14px; }
     h1.export-title { font-size: 26px; margin-bottom: 24px; border-bottom: 2px solid #4BAB62; padding-bottom: 10px; }
     img { max-width: 100%; }
     table { border-collapse: collapse; width: 100%; margin: 0.8em 0; }
@@ -326,7 +487,7 @@ function exportHtml(title: string, html: string, font: string): string {
     th { background: #f2f2f2; }
     blockquote { border-left: 3px solid #4BAB62; padding: 4px 0 4px 16px; color: #555; margin: 0.8em 0; }
     pre { background: #f5f5f5; border: 1px solid #ddd; border-radius: 6px; padding: 12px; overflow-x: auto; }
-    code { background: #f5f5f5; border-radius: 4px; padding: 1px 5px; font-family: Consolas, monospace; }
+    code { background: #f5f5f5; border-radius: 4px; padding: 1px 5px; font-family: 'SF Mono', Menlo, Consolas, monospace; }
     a { color: #2f7a43; }
     ul[data-type="taskList"] { list-style: none; padding-left: 0; }
   </style></head><body><h1 class="export-title">${title}</h1>${html}</body></html>`
@@ -334,11 +495,14 @@ function exportHtml(title: string, html: string, font: string): string {
 
 async function exportSection(format: 'pdf' | 'doc', title: string, html: string, font: string): Promise<string | null> {
   const safe = (title || 'section').replace(/[\\/:*?"<>|]/g, '_')
-  const { canceled, filePath } = await dialog.showSaveDialog(mainWindow!, {
+  const saveOpts: Electron.SaveDialogOptions = {
     title: `Export "${title}"`,
     defaultPath: join(app.getPath('documents'), `${safe}.${format === 'pdf' ? 'pdf' : 'doc'}`),
     filters: format === 'pdf' ? [{ name: 'PDF', extensions: ['pdf'] }] : [{ name: 'Word Document', extensions: ['doc'] }]
-  })
+  }
+  const { canceled, filePath } = mainWindow && !mainWindow.isDestroyed()
+    ? await dialog.showSaveDialog(mainWindow, saveOpts)
+    : await dialog.showSaveDialog(saveOpts)
   if (canceled || !filePath) return null
 
   const doc = exportHtml(title, html, font)
@@ -359,7 +523,14 @@ async function exportSection(format: 'pdf' | 'doc', title: string, html: string,
 }
 
 app.whenReady().then(() => {
-  electronApp.setAppUserModelId('com.munazum.app')
+  if (isWin) electronApp.setAppUserModelId('com.munazum.app')
+  if (isMac) {
+    createApplicationMenu()
+    if (is.dev) {
+      const icon = resolveIcon()
+      if (icon) app.dock?.setIcon(icon)
+    }
+  }
 
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
@@ -401,8 +572,14 @@ app.whenReady().then(() => {
 
   // Windows matches the registry value exactly, so getLoginItemSettings must be
   // queried with the same args used when setting it — otherwise it reports false.
-  ipcMain.handle('app:getStartup', () => app.getLoginItemSettings({ args: ['--hidden'] }).openAtLogin)
+  ipcMain.handle('app:getStartup', () =>
+    isMac ? app.getLoginItemSettings().openAtLogin : app.getLoginItemSettings({ args: ['--hidden'] }).openAtLogin
+  )
   ipcMain.handle('app:setStartup', (_, enabled: boolean) => {
+    if (isMac) {
+      app.setLoginItemSettings({ openAtLogin: enabled, openAsHidden: true })
+      return app.getLoginItemSettings().openAtLogin
+    }
     app.setLoginItemSettings({ openAtLogin: enabled, args: ['--hidden'] })
     return app.getLoginItemSettings({ args: ['--hidden'] }).openAtLogin
   })
@@ -413,12 +590,13 @@ app.whenReady().then(() => {
     // IPs first (always scannable right now); <pc-name>.local listed as a
     // DHCP-proof alternative — but underscores in hostnames break mDNS on
     // some phones, so it must not be the QR target.
-    const hosts = [...lanIPs(), `${hostname().toLowerCase()}.local`]
+    const ips = lanIPs()
+    const hosts = [...ips, `${hostname().toLowerCase()}.local`]
     return {
       running: !!mobileServer,
       port: mobilePort,
       key: mobileKey,
-      ips: lanIPs(),
+      ips,
       urls: hosts.map(h => `http://${h}:${mobilePort}/?key=${mobileKey}`)
     }
   })
@@ -435,13 +613,18 @@ app.whenReady().then(() => {
   createTray()
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    if (BrowserWindow.getAllWindows().length === 0) createWindow(true)
     else showWindow()
   })
 })
 
 app.on('window-all-closed', () => {
-  schedule.gracefulShutdown().then(() => {
-    if (process.platform !== 'darwin') app.quit()
-  })
+  if (!isMac) {
+    schedule.gracefulShutdown().then(() => app.quit())
+  }
+})
+
+app.on('will-quit', () => {
+  stopMobileServer()
+  void schedule.gracefulShutdown()
 })

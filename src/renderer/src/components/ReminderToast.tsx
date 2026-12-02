@@ -13,6 +13,14 @@ export default function ReminderToast() {
     window.electronAPI?.onReminder?.((data) => {
       setQueue(q => (q.some(x => x.taskId === data.taskId) ? q : [...q, data]))
     })
+    const unsubSnoozed = window.electronAPI?.onReminderSnoozed?.(({ taskId, time }) => {
+      const t = useStore.getState().tasks.find(x => x.id === taskId)
+      if (t) {
+        updateTask(taskId, { reminder: { enabled: true, time } })
+      }
+      setQueue(q => q.filter(x => x.taskId !== taskId))
+    })
+    return () => unsubSnoozed?.()
   }, [])
 
   const dismiss = (taskId: string) => setQueue(q => q.filter(x => x.taskId !== taskId))

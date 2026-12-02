@@ -18,6 +18,7 @@ import Placeholder from '@tiptap/extension-placeholder'
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
 import { createLowlight, common } from 'lowlight'
 import { useStore } from '../../store/useStore'
+import { isModKey, modShortcut, REDO_SHORTCUT } from '../../platform'
 import type { NotebookSection } from '../../types'
 
 const lowlight = createLowlight(common)
@@ -145,10 +146,10 @@ export default function NoteEditor({ notebookId, section, fontFamily, onFontChan
     }
   }, [section.id])
 
-  // Ctrl+S: immediate save
+  // Ctrl+S / Cmd+S: immediate save
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+      if (isModKey(e) && e.key.toLowerCase() === 's') {
         e.preventDefault()
         if (!editor) return
         if (saveTimer.current) clearTimeout(saveTimer.current)
@@ -199,8 +200,8 @@ export default function NoteEditor({ notebookId, section, fontFamily, onFontChan
           {NOTEBOOK_FONTS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
         </select>
         <Sep />
-        <ToolBtn onClick={() => editor.chain().focus().undo().run()} title="Undo (Ctrl+Z)">↩</ToolBtn>
-        <ToolBtn onClick={() => editor.chain().focus().redo().run()} title="Redo (Ctrl+Y)">↪</ToolBtn>
+        <ToolBtn onClick={() => editor.chain().focus().undo().run()} title={`Undo (${modShortcut('Z')})`}>↩</ToolBtn>
+        <ToolBtn onClick={() => editor.chain().focus().redo().run()} title={`Redo (${REDO_SHORTCUT})`}>↪</ToolBtn>
         <Sep />
         <ToolBtn active={editor.isActive('bold')} onClick={() => editor.chain().focus().toggleBold().run()} title="Bold"><b>B</b></ToolBtn>
         <ToolBtn active={editor.isActive('italic')} onClick={() => editor.chain().focus().toggleItalic().run()} title="Italic"><i>I</i></ToolBtn>

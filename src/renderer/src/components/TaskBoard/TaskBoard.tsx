@@ -1,5 +1,6 @@
 import { useRef, useState, useEffect, useLayoutEffect } from 'react'
 import { useStore } from '../../store/useStore'
+import { isMac } from '../../platform'
 import TaskGroup from './TaskGroup'
 import StickyNote from './StickyNote'
 import ContextMenu, { type MenuItem } from '../ContextMenu'
@@ -73,13 +74,13 @@ export default function TaskBoard() {
     setPendingId(g.id)
   }
 
-  // Plain wheel scrolls the board; Ctrl + wheel (or trackpad pinch) zooms toward the cursor
+  // Plain wheel scrolls the board; Ctrl/Cmd + wheel (or trackpad pinch) zooms toward the cursor
   const pendingFocal = useRef<{ mx: number; my: number; cx: number; cy: number } | null>(null)
   useEffect(() => {
     const el = scrollRef.current
     if (!el) return
     const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey) return
+      if (!e.ctrlKey && !(isMac && e.metaKey)) return
       e.preventDefault()
       const z = settings.boardZoom ?? 1
       const nz = clampZoom(z + (e.deltaY < 0 ? 0.1 : -0.1))

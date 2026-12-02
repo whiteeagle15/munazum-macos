@@ -7,6 +7,8 @@ export type AppData = {
 }
 
 contextBridge.exposeInMainWorld('electronAPI', {
+  platform: process.platform,
+  isMac: process.platform === 'darwin',
   loadData: (): Promise<AppData | null> => ipcRenderer.invoke('store:load'),
   saveData: (data: AppData): Promise<void> => ipcRenderer.invoke('store:save', data),
   scheduleNotification: (params: {
@@ -27,6 +29,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('export:section', params),
   onReminder: (cb: (data: { taskId: string; taskTitle: string }) => void): void => {
     ipcRenderer.on('reminder:fired', (_e, data) => cb(data))
+  },
+  onReminderSnoozed: (cb: (data: { taskId: string; time: string }) => void): (() => void) => {
+    const handler = (_e: unknown, data: { taskId: string; time: string }): void => cb(data)
+    ipcRenderer.on('reminder:snoozed', handler)
+    return () => ipcRenderer.removeListener('reminder:snoozed', handler)
+  },
+  onOpenSettings: (cb: () => void): (() => void) => {
+    const handler = (): void => cb()
+    ipcRenderer.on('app:openSettings', handler)
+    return () => ipcRenderer.removeListener('app:openSettings', handler)
   },
   mobileGetInfo: (): Promise<{ running: boolean; port: number; key: string; ips: string[]; urls: string[] }> =>
     ipcRenderer.invoke('mobile:getInfo'),

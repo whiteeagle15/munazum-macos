@@ -9,14 +9,17 @@ mobile-app/www/
 mobile-app/ios/
 mobile-app/android/
 *.tsbuildinfo
+*.iconset/
 
 # Personal data — never commit
 data-rescue/
+backups/
 *.backup.json
 config.json
 
 # OS / editor
 .DS_Store
+.AppleDouble
 Thumbs.db
 .vscode/
 .idea/

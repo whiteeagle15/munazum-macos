@@ -6,7 +6,7 @@
 <p align="center"><em>Organize everything.</em></p>
 
 <p align="center">
-  A desktop task manager for Windows with a freeform task board, a calendar, a notebook, and a phone companion that syncs over your Wi-Fi.
+  A desktop task manager for Windows and macOS with a freeform task board, a calendar, a notebook, and a phone companion that syncs over your Wi-Fi.
 </p>
 
 ---
@@ -18,7 +18,7 @@
 - **Drag tasks** between groups or reorder them within a group.
 - **Group right-click menu.** Rename, pick a color, duplicate, collapse, or delete.
 - **Sticky notes.** Pin notes to the board, drag, resize and recolor them. Deleting one crumples it into a paper ball.
-- **Zoom** with Ctrl + mouse wheel or the on-screen control.
+- **Zoom** with Ctrl + mouse wheel (`Cmd` + scroll or trackpad pinch on macOS) or the on-screen control.
 - **Overdue glow.** Overdue tasks get a soft red outline.
 - **Paper-crumple animation** when a whole group is done.
 
@@ -26,7 +26,7 @@
 - **Natural-language quick add.** Type `Submit report fri 3pm !high every week` and it fills in the date, time, priority and repeat.
 - Due dates with optional **times**, plus **repeating tasks** (daily, weekly, monthly or yearly).
 - **Checklists.** Finished steps fold away.
-- Priorities, custom colors, notes, **reminders** (Windows notifications, with snooze), and **future tasks** that stay hidden until their start date.
+- Priorities, custom colors, notes, **reminders** (native desktop notifications, with snooze), and **future tasks** that stay hidden until their start date.
 - **Focus timer.** Start a 25-minute session on any task; the time you spend is logged.
 
 ### Calendar
@@ -55,6 +55,8 @@ Scaffolding for an iOS App Store build (Capacitor) is in [`mobile-app/`](mobile-
 
 ## Keyboard shortcuts
 
+On macOS, use `Cmd` (`⌘`) instead of `Ctrl` (including `Cmd+Shift+Z` for redo and trackpad pinch / `Cmd` + scroll to zoom the board).
+
 | Shortcut | Action |
 | --- | --- |
 | `Ctrl+N` | New task |
@@ -81,19 +83,28 @@ Scaffolding for an iOS App Store build (Capacitor) is in [`mobile-app/`](mobile-
 Requires [Node.js](https://nodejs.org/) 18 or newer.
 
 ```bash
-git clone https://github.com/Coldfrogs/munazum.git
+git clone https://github.com/whiteeagle15/munazum.git
 cd munazum
 npm install
 npm run dev        # run in development with hot reload
 ```
 
-To build a Windows installer:
+To build installers:
 
 ```bash
-npm run dist       # writes dist/Munazum-Setup-1.0.0.exe
+npm run dist:mac   # writes macOS .dmg / .zip in dist/ (arm64 + x64)
+npm run dist:win   # writes Windows installer in dist/
 ```
 
-Your data is stored locally in `%APPDATA%\munazum\config.json`, with backups in `%APPDATA%\munazum\backups`.
+For an unsigned local macOS build:
+
+```bash
+CSC_IDENTITY_AUTO_DISCOVERY=false npm run dist:mac
+```
+
+Your data is stored locally in:
+- **Windows:** `%APPDATA%\munazum\config.json`, with backups in `%APPDATA%\munazum\backups`
+- **macOS:** `~/Library/Application Support/munazum/config.json`, with backups in `~/Library/Application Support/munazum/backups`
 
 ---
 
